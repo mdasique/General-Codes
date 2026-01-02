@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Aurora Threads — Shop</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root { --primary:#111; --accent:#e91e63; --bg:#f8f8f8; }
+    body { font-family: Arial, sans-serif; background: var(--bg); margin:0; }
+    header { background:#fff; padding:16px 24px; box-shadow:0 2px 6px rgba(0,0,0,0.08); display:flex; justify-content:space-between; align-items:center; }
+    .brand { font-weight:bold; letter-spacing:1px; }
+    .cart { cursor:pointer; }
+    .grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap:16px; padding:24px; }
+    .card { background:#fff; border-radius:10px; box-shadow:0 2px 8px rgba(0,0,0,0.1); overflow:hidden; display:flex; flex-direction:column; }
+    .card img { width:100%; height:220px; object-fit:cover; }
+    .card .info { padding:12px 14px; }
+    .name { font-weight:600; margin-bottom:6px; }
+    .price { color: var(--accent); margin-bottom:8px; }
+    .actions { display:flex; gap:8px; padding:12px 14px; }
+    button { padding:10px 12px; border:none; border-radius:6px; cursor:pointer; background:var(--accent); color:#fff; }
+    button.secondary { background:#222; }
+    .cart-panel { position:fixed; right:0; top:0; width:340px; height:100%; background:#fff; box-shadow:-2px 0 10px rgba(0,0,0,0.2); transform: translateX(100%); transition: transform .3s; display:flex; flex-direction:column; }
+    .cart-panel.open { transform: translateX(0); }
+    .cart-header { padding:16px; border-bottom:1px solid #eee; display:flex; justify-content:space-between; align-items:center; }
+    .cart-items { flex:1; overflow:auto; padding:12px; }
+    .cart-item { display:flex; justify-content:space-between; margin-bottom:10px; }
+    .totals { padding:16px; border-top:1px solid #eee; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">Aurora Threads</div>
+    <div class="cart" onclick="toggleCart()">🛒 <span id="cartCount">0</span></div>
+  </header>
+
+  <main>
+    <div class="grid" id="productGrid"></div>
+  </main>
+
+  <aside class="cart-panel" id="cartPanel">
+    <div class="cart-header">
+      <div>Cart</div>
+      <button class="secondary" onclick="toggleCart()">Close</button>
+    </div>
+    <div class="cart-items" id="cartItems"></div>
+    <div class="totals">
+      <div>Subtotal: ₹<span id="subtotal">0</span></div>
+      <div>Tax (18%): ₹<span id="tax">0</span></div>
+      <div>Shipping: ₹<span id="shipping">0</span></div>
+      <div><strong>Total: ₹<span id="total">0</span></strong></div>
+      <button onclick="checkout()">Checkout</button>
+    </div>
+  </aside>
+
+  <script>
+    const API_BASE = "http://localhost:5000"; // set to your API URL
+    const cart = [];
+
+    async function loadProducts() {
+      const res = await fetch(`${API_BASE}/api/products`);
+      const products = await res.json();
+      const grid = document.getElementById('productGrid');
+      grid.innerHTML = products.map(p => `
+        <div class="card">
+          <img src="${p.imageUrl || 'https://via.placeholder.com/400x300?text=Fashion'}" alt="${p.name}">
+          <div class="info">
+            <div class="name">${p.name}</div>
+            <div class="price">₹${p.price.toFixed(2)}</div>
+            <div class="meta">${p.brand} • ${p.category} ${p.color ? '• ' + p.color : ''}</div>
+          </div>
+          <div class="actions">
+            <button onclick='addToCart(${JSON.stringify(p)});'>Add to Cart</button>
+            <button class="secondary" onclick='viewDetails(${p.id});'>Details</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function addToCart(product) {
+      const existing = cart.find(c => c.product.id === product.id);
+      if (existing) existing.qty++;
+      else cart.push({ product, qty: 1 });
+      updateCartUI();
+      toggleCart(true);
+    }
+
+    function updateCartUI() {
+      document.getElementById('cartCount').textContent = cart.reduce((sum, c) => sum + c.qty, 0);
+      const itemsEl = document.getElementById('cartItems');
+      itemsEl.innerHTML = cart.map(c => `
+        <div class="cart-item">
+          <div>${c.product.name} x ${c.qty}</div>
+          <div>₹${(c.product.price * c.qty).toFixed(2)}</div>
+        </div>
+      `).join('');
+
+      const subtotal = cart.reduce((sum, c) => sum + c.product.price * c.qty, 0);
+      const tax = +(subtotal * 0.18).toFixed(2);
+      const shipping = subtotal >= 2000 ? 0 : 99;
+      const total = subtotal + tax + shipping;
+
+      document.getElementById('subtotal').textContent = subtotal.toFixed(2);
+      document.getElementById('tax').textContent = tax.toFixed(2);
+      document.getElementById('shipping').textContent = shipping.toFixed(2);
+      document.getElementById('total').textContent = total.toFixed(2);
+    }
+
+    function toggleCart(open = null) {
+      const panel = document.getElementById('cartPanel');
+      const shouldOpen = open === null ? !panel.classList.contains('open') : open;
+      panel.classList.toggle('open', shouldOpen);
+    }
+
+    async function viewDetails(id) {
+      const res = await fetch(`${API_BASE}/api/products/${id}`);
+      const p = await res.json();
+      alert(`${p.name}\n\n${p.description || 'No description'}\n\nPrice: ₹${p.price}`);
+    }
+
+    async function checkout() {
+      if (cart.length === 0) return alert('Cart is empty.');
+      const userId = 1; // demo; replace with logged-in user
+      const dto = {
+        userId,
+        shippingAddress: "Bengaluru, KA",
+        items: cart.map(c => ({
+          productId: c.product.id,
+          quantity: c.qty,
+          size: c.product.size || null,
+          color: c.product.color || null
+        }))
+      };
+      const res = await fetch(`${API_BASE}/api/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(dto)
+      });
+      if (!res.ok) {
+        const msg = await res.text();
+        return alert(`Order failed: ${msg}`);
+      }
+      const order = await res.json();
+      alert(`Order placed: ${order.orderNumber}\nTotal: ₹${order.total}`);
+    }
+
+    loadProducts();
+  </script>
+</body>
+</html>
